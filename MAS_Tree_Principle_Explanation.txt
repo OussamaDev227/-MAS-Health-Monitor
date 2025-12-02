@@ -1,0 +1,326 @@
+Multi-Agent Remote Health Monitoring – Tree-Based Reasoning Overview
+===================================================================
+
+1. Big Picture
+--------------
+
+This application is a **Multi-Agent System (MAS)** designed for remote health monitoring.
+Instead of one monolithic AI, it uses several specialized agents that each watch a
+different aspect of a patient’s health:
+
+- HeartRateAgent – looks at heart rate patterns
+- SleepAgent – looks at sleep quality
+- NutritionAgent – looks at nutrition patterns
+- CoordinatorAgent – fuses all these local judgments into one global health risk level
+- DoctorAgent – turns the global risk into practical clinical alerts
+
+All these agents **reason using decision trees**. A decision tree is a structured set
+of IF–THEN rules organized as a tree:
+
+- Each internal node checks a condition on the input (e.g. “bpm > 100?”).
+- Based on the answer, we move down one branch of the tree.
+- When we reach a leaf, we read off a label (e.g. “ELEVATED”, “POOR SLEEP”,
+  “CRITICAL RISK”).
+
+This “tree principle” is applied repeatedly at different levels of the system:
+first to raw sensor-like data (heart rate, sleep, nutrition), then to those
+classifications to derive a global risk, and finally to global risk to decide
+doctor alerts.
+
+
+2. System Components (Organic View)
+-----------------------------------
+
+2.1 Agents
+
+- HeartRateAgent
+  - Input: individual heart rate samples (bpm, variability, context).
+  - Reasoning: HeartRateDecisionTree.
+  - Output: “status” events (NORMAL, ELEVATED, TACHYCARDIA, etc.) and “anomaly”
+    events when something is wrong.
+
+- SleepAgent
+  - Input: nightly sleep summary (total hours, deep sleep, REM, interruptions).
+  - Reasoning: SleepDecisionTree.
+  - Output: sleep quality classification (EXCELLENT, GOOD, FAIR, POOR, CRITICAL).
+
+- NutritionAgent
+  - Input: daily nutrition log (calories, macronutrients, sugar, fiber, late meals).
+  - Reasoning: NutritionDecisionTree.
+  - Output: nutrition quality classification (EXCELLENT–CRITICAL).
+
+- CoordinatorAgent
+  - Input: latest classifications from HeartRateAgent, SleepAgent, NutritionAgent,
+    plus a count of recent anomalies over a time window.
+  - Reasoning: CoordinatorDecisionTree.
+  - Output: global health risk assessment (LOW, MODERATE, HIGH, CRITICAL) with
+    contributing factors and urgency.
+
+- DoctorAgent
+  - Input: coordinator’s risk assessments.
+  - Reasoning: DoctorAggregationLogic (also a decision tree).
+  - Output: doctor alerts (INFO, WARNING, CONTACT_PATIENT, ESCALATE_EMERGENCY)
+    with human-readable messages and recommended actions.
+
+
+2.2 Messaging and Asynchronous Flow
+
+Agents do not call each other directly. They communicate through an asynchronous
+**event bus**:
+
+- A shared InMemoryEventBus implements a pub/sub MessageBus.
+- Events are identified by an EventKind (e.g. HEART_RATE_SAMPLE, HEALTH_RISK,
+  DOCTOR_ALERT).
+- Each agent subscribes to the event types it cares about and publishes new
+  events after it has reasoned with its decision tree.
+- Dispatch is asynchronous, so one agent’s slow work does not block others.
+
+This makes the system resemble a small distributed system, even though it runs
+in-process.
+
+
+3. The Generic Decision Tree (Tree Principle in Code)
+----------------------------------------------------
+
+At the core, there is a generic decision tree abstraction:
+
+- DecisionTree<Input, Output>
+  - Has a single method classify(input) → output.
+
+- RuleDecisionTree<Input, Output>
+  - Built from DecisionNode objects:
+    - predicate(input): boolean
+    - Optional label: Output (if this node is a leaf)
+    - Optional children: DecisionNode[] (sub-branches)
+
+The traversal algorithm:
+
+1. Start at the root node.
+2. If the node’s predicate is false, this node does not match; return “no match”
+   so that siblings can try.
+3. If the node’s predicate is true and it has a label, this is a leaf: return
+   the label as the classification.
+4. If the node’s predicate is true and it has children, recursively try each
+   child in order:
+   - The first child that returns a non-null result “wins”.
+5. If no child matches, this node returns “no match”.
+6. At the top level, if the whole tree returns “no match”, a defaultOutput
+   (e.g. NORMAL) is returned.
+
+This approach has two important consequences:
+
+- The tree is **interpretable**: each decision corresponds to a specific path
+  of predicates that were true.
+- It composes well: the outputs of one tree (e.g. “POOR SLEEP”) can become
+  inputs for another higher-level tree (e.g. global risk assessment).
+
+
+4. Per-Agent Decision Trees
+---------------------------
+
+4.1 HeartRateDecisionTree
+
+Input: HeartRateSample { bpm, variability, context }.
+Output: HeartRateClassification.
+
+High-level structure:
+
+- Root: always true, just fans out to specialized checks.
+- Bradycardia branch:
+  - Predicate: heart rate too low for the current context
+    (e.g. bpm < 60 while resting).
+  - Children:
+    - Severe bradycardia (e.g. bpm < 50) → BRADYCARDIA.
+    - Everything else in this branch → ANOMALY.
+- Tachycardia branch:
+  - Predicate: heart rate too high (e.g. bpm > 100 at rest).
+  - Children:
+    - Very high bpm (e.g. > 150) → TACHYCARDIA.
+    - Moderately high → ELEVATED.
+- Irregularity branch:
+  - Predicate: variability outside a normal range.
+  - Leaf: IRREGULAR.
+- Normal branch:
+  - Predicate: bpm within the normal range for this context.
+  - Leaf: NORMAL.
+- Catch-all branch:
+  - Always true.
+  - Leaf: ANOMALY.
+
+HeartRateAgent uses this tree as follows:
+
+- Listens for HEART_RATE_SAMPLE events.
+- For each sample, calls classify(sample).
+- Publishes HEART_RATE_STATUS for every sample and HEART_RATE_ANOMALY
+  when classification is not NORMAL.
+
+
+4.2 SleepDecisionTree
+
+Input: SleepSummary { totalHours, deepSleepHours, remSleepHours, interruptions }.
+Output: SleepClassification.
+
+Rough decision structure:
+
+- CRITICAL: very short total sleep or extremely many interruptions.
+- POOR: low hours, or deep/REM proportions below healthy thresholds, or too
+  many interruptions.
+- FAIR: borderline values (some mild problems).
+- GOOD: hours and sleep stages within good ranges, few interruptions.
+- EXCELLENT: optimal pattern (sufficient hours, good stages, minimal disruptions).
+
+SleepAgent listens for SLEEP_SUMMARY events, classifies each one, and publishes
+SLEEP_STATUS events with the resulting label.
+
+
+4.3 NutritionDecisionTree
+
+Input: NutritionLog { totalCalories, macros, sugarGrams, fiberGrams, mealCount,
+lateMealCount }.
+Output: NutritionClassification.
+
+High-level branches:
+
+- CRITICAL:
+  - Severe under- or over-eating, or extremely high sugar, or frequent late meals.
+- POOR:
+  - Many unhealthy indicators at once (e.g. high sugar + low fiber + too many
+    late meals).
+- FAIR:
+  - One or two unhealthy indicators.
+- GOOD:
+  - Mostly healthy but not perfect.
+- EXCELLENT:
+  - Calories, macros, sugar, and fiber all in ideal ranges with no late meals.
+
+NutritionAgent classifies each daily log and publishes NUTRITION_STATUS.
+
+
+5. Coordinator and Doctor Trees (Fusion and Action)
+---------------------------------------------------
+
+5.1 CoordinatorDecisionTree – Fusing Local Decisions
+
+CoordinatorInput includes:
+
+- Latest heart rate, sleep, and nutrition classifications.
+- Count of recent anomalies across all agents, over a fixed time window.
+
+The tree is implemented as a score-based set of branches:
+
+- Each serious classification (e.g. TACHYCARDIA, CRITICAL SLEEP, CRITICAL
+  NUTRITION) adds a higher number of points.
+- Milder issues (ELEVATED, POOR, FAIR) add fewer points.
+- Recent anomalies add additional points depending on how many there are.
+
+Then the tree maps the total score to a risk level:
+
+- Score high enough → CRITICAL (urgency “critical”).
+- Slightly lower → HIGH.
+- Medium → MODERATE.
+- Low → LOW.
+
+The CoordinatorAgent:
+
+- Subscribes to HEART_RATE_STATUS, SLEEP_STATUS, NUTRITION_STATUS, and
+  HEART_RATE_ANOMALY.
+- Maintains the most recent statuses and a list of recent anomalies.
+- When enough new information arrives (throttled in time), it calls
+  CoordinatorDecisionTree.classify(...) to get a HealthRiskAssessment.
+- Publishes COORDINATOR_DECISION always, and HEALTH_RISK whenever risk is not LOW.
+
+
+5.2 DoctorAggregationLogic – From Risk to Clinical Alert
+
+DoctorInput includes a HealthRiskAssessment plus simple patient history.
+The tree is essentially:
+
+- If riskLevel is CRITICAL or urgency is “critical”:
+  - Leaf: ESCALATE_EMERGENCY
+  - Message: “CRITICAL: Patient health risk detected…”
+  - Action: immediate intervention (contact patient and possibly emergency services).
+
+- Else if riskLevel is HIGH or urgency is “high”:
+  - Leaf: CONTACT_PATIENT
+  - Action: reach out within 24 hours, schedule follow-up.
+
+- Else if riskLevel is MODERATE:
+  - Leaf: WARNING
+  - Action: monitor closely, suggest lifestyle improvements.
+
+- Else (LOW):
+  - Leaf: INFO
+  - Action: routine monitoring only.
+
+DoctorAgent:
+
+- Subscribes to HEALTH_RISK and COORDINATOR_DECISION.
+- Runs DoctorAggregationLogic on each relevant assessment.
+- Publishes DOCTOR_ALERT events with the chosen alert type and recommended action.
+
+
+6. End-to-End Tree-Based Flow
+-----------------------------
+
+Putting it all together:
+
+1. Simulation sends raw data:
+   - HeartRateSample → HeartRateAgent.
+   - SleepSummary → SleepAgent.
+   - NutritionLog → NutritionAgent.
+
+2. Local decision trees fire:
+   - Each monitoring agent classifies its input using its tree and publishes
+     status/anomaly events.
+
+3. Coordinator decision tree fuses:
+   - CoordinatorAgent collects the latest statuses and anomaly count.
+   - It calls CoordinatorDecisionTree to produce a global health risk level,
+     contributing factors, and urgency.
+   - It publishes COORDINATOR_DECISION and HEALTH_RISK events.
+
+4. Doctor decision tree acts:
+   - DoctorAgent consumes HEALTH_RISK events.
+   - It runs DoctorAggregationLogic to decide whether this is an info message,
+     a warning, a request to contact the patient, or an emergency escalation.
+   - It publishes DOCTOR_ALERT with a human-readable explanation and action.
+
+5. UI and logs:
+   - A WebSocket server broadcasts these events to the web dashboard.
+   - The UI presents:
+     - Live heart rate, sleep, and nutrition states.
+     - Current global risk level gauge.
+     - A timeline of events and doctor alerts.
+
+
+7. Why Trees? (Design Rationale)
+--------------------------------
+
+- Interpretability:
+  - Every classification can be explained as a path through a decision tree,
+    which is critical in medical contexts.
+
+- Modularity:
+  - Each agent has its own tree. You can update thresholds or rules inside one
+    agent without touching others.
+
+- Extensibility:
+  - Adding a new agent means:
+    - Defining a new DecisionTree<Input, Output>.
+    - Implementing an agent that runs it.
+    - Optionally, teaching the CoordinatorDecisionTree to incorporate the new
+      classification into global risk.
+
+- Compatibility with ML:
+  - The DecisionTree interface is generic; a future ML model can implement the
+    same classify(input) method, letting you swap in learned trees without
+    changing the rest of the architecture.
+
+
+In summary, this application is a layered application of the **tree principle**:
+local decision trees convert raw health signals into interpretable labels,
+higher-level trees fuse those labels into holistic risk assessments, and a final
+tree turns risk assessments into actionable doctor alerts. The message bus and
+web UI simply move and visualize the results of those tree-based decisions.
+
+

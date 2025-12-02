@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MAS Health Monitor</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0e17;
+      --bg-secondary: #111827;
+      --bg-card: #1a1f2e;
+      --bg-card-hover: #242b3d;
+      --accent-cyan: #06d6a0;
+      --accent-pink: #ef476f;
+      --accent-yellow: #ffd166;
+      --accent-blue: #118ab2;
+      --accent-purple: #8338ec;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --border-color: #2d3748;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --critical: #dc2626;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Space Grotesk', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated background */
+    .bg-pattern {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: 
+        radial-gradient(ellipse at 20% 20%, rgba(6, 214, 160, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 80%, rgba(131, 56, 236, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 50% 50%, rgba(17, 138, 178, 0.05) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 32px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .logo-icon {
+      width: 48px;
+      height: 48px;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+    }
+
+    .logo h1 {
+      font-size: 24px;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .logo p {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+    }
+
+    button {
+      font-family: 'Space Grotesk', sans-serif;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-start {
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+      color: var(--bg-primary);
+    }
+
+    .btn-start:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(6, 214, 160, 0.3);
+    }
+
+    .btn-stop {
+      background: var(--bg-card);
+      color: var(--accent-pink);
+      border: 1px solid var(--accent-pink);
+    }
+
+    .btn-stop:hover {
+      background: rgba(239, 71, 111, 0.1);
+    }
+
+    /* Status bar */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 16px 24px;
+      background: var(--bg-card);
+      border-radius: 12px;
+      margin-bottom: 24px;
+      border: 1px solid var(--border-color);
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.connected {
+      background: var(--success);
+    }
+
+    .status-dot.running {
+      background: var(--accent-cyan);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .phase-indicator {
+      padding: 8px 16px;
+      background: var(--bg-secondary);
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      color: var(--accent-yellow);
+    }
+
+    /* Main grid */
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: 16px;
+      padding: 24px;
+      border: 1px solid var(--border-color);
+      transition: all 0.3s ease;
+    }
+
+    .card:hover {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 30px rgba(6, 214, 160, 0.1);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .card-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .card-icon.heart { background: rgba(239, 71, 111, 0.15); }
+    .card-icon.sleep { background: rgba(131, 56, 236, 0.15); }
+    .card-icon.nutrition { background: rgba(255, 209, 102, 0.15); }
+    .card-icon.coordinator { background: rgba(17, 138, 178, 0.15); }
+    .card-icon.doctor { background: rgba(6, 214, 160, 0.15); }
+
+    .status-badge {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .status-badge.normal { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .status-badge.elevated { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+    .status-badge.poor { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+    .status-badge.critical { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+    .status-badge.good { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .status-badge.excellent { background: rgba(6, 214, 160, 0.15); color: var(--accent-cyan); }
+    .status-badge.fair { background: rgba(100, 116, 139, 0.15); color: var(--text-secondary); }
+
+    .metric {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .metric:last-child {
+      border-bottom: none;
+    }
+
+    .metric-label {
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .metric-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .metric-value.danger { color: var(--danger); }
+    .metric-value.warning { color: var(--warning); }
+    .metric-value.success { color: var(--success); }
+
+    /* Risk level card */
+    .risk-card {
+      grid-column: span 3;
+      background: linear-gradient(135deg, var(--bg-card), var(--bg-secondary));
+    }
+
+    .risk-level {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      padding: 24px;
+    }
+
+    .risk-gauge {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      font-weight: 700;
+      position: relative;
+    }
+
+    .risk-gauge::before {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      background: var(--bg-card);
+    }
+
+    .risk-gauge span {
+      position: relative;
+      z-index: 1;
+    }
+
+    .risk-gauge.low {
+      background: conic-gradient(var(--success) 0deg, var(--success) 90deg, var(--border-color) 90deg);
+    }
+
+    .risk-gauge.moderate {
+      background: conic-gradient(var(--warning) 0deg, var(--warning) 180deg, var(--border-color) 180deg);
+    }
+
+    .risk-gauge.high {
+      background: conic-gradient(var(--danger) 0deg, var(--danger) 270deg, var(--border-color) 270deg);
+    }
+
+    .risk-gauge.critical {
+      background: conic-gradient(var(--critical) 0deg, var(--critical) 360deg);
+      animation: criticalPulse 1s infinite;
+    }
+
+    @keyframes criticalPulse {
+      0%, 100% { box-shadow: 0 0 20px rgba(220, 38, 38, 0.5); }
+      50% { box-shadow: 0 0 40px rgba(220, 38, 38, 0.8); }
+    }
+
+    .risk-info h3 {
+      font-size: 24px;
+      margin-bottom: 8px;
+    }
+
+    .risk-info p {
+      color: var(--text-secondary);
+      max-width: 400px;
+    }
+
+    .risk-factors {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .risk-factor {
+      padding: 6px 12px;
+      background: var(--bg-secondary);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Alerts section */
+    .alerts-section {
+      grid-column: span 3;
+    }
+
+    .alerts-list {
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .alert-item {
+      display: flex;
+      gap: 16px;
+      padding: 16px;
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      margin-bottom: 12px;
+      border-left: 4px solid;
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateX(-20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .alert-item.warning { border-color: var(--warning); }
+    .alert-item.contact { border-color: var(--danger); }
+    .alert-item.emergency { border-color: var(--critical); background: rgba(220, 38, 38, 0.1); }
+
+    .alert-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .alert-item.warning .alert-icon { background: rgba(245, 158, 11, 0.15); }
+    .alert-item.contact .alert-icon { background: rgba(239, 68, 68, 0.15); }
+    .alert-item.emergency .alert-icon { background: rgba(220, 38, 38, 0.2); }
+
+    .alert-content {
+      flex: 1;
+    }
+
+    .alert-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .alert-message {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .alert-action {
+      font-size: 12px;
+      color: var(--accent-cyan);
+    }
+
+    .alert-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Event log */
+    .event-log {
+      grid-column: span 3;
+    }
+
+    .log-entries {
+      max-height: 250px;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      background: var(--bg-secondary);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .log-entry {
+      padding: 4px 0;
+      display: flex;
+      gap: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .log-entry:last-child {
+      border-bottom: none;
+    }
+
+    .log-time {
+      color: var(--text-muted);
+      min-width: 80px;
+    }
+
+    .log-agent {
+      color: var(--accent-blue);
+      min-width: 120px;
+    }
+
+    .log-message {
+      color: var(--text-secondary);
+    }
+
+    .log-message.anomaly { color: var(--warning); }
+    .log-message.risk { color: var(--danger); }
+    .log-message.alert { color: var(--critical); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--bg-secondary);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-color);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-muted);
+    }
+
+    /* Responsive */
+    @media (max-width: 1200px) {
+      .dashboard {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .risk-card, .alerts-section, .event-log {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .dashboard {
+        grid-template-columns: 1fr;
+      }
+      .risk-card, .alerts-section, .event-log {
+        grid-column: span 1;
+      }
+      .risk-level {
+        flex-direction: column;
+        text-align: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-pattern"></div>
+  
+  <div class="container">
+    <header>
+      <div class="logo">
+        <div class="logo-icon">🏥</div>
+        <div>
+          <h1>MAS Health Monitor</h1>
+          <p>Multi-Agent System for Remote Health Monitoring</p>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn-start" id="startBtn" onclick="startSimulation()">
+          ▶ Start Simulation
+        </button>
+        <button class="btn-stop" id="stopBtn" onclick="stopSimulation()">
+          ⏹ Stop
+        </button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <div class="status-indicator">
+        <div class="status-dot" id="connectionDot"></div>
+        <span id="connectionStatus">Connecting...</span>
+      </div>
+      <div class="phase-indicator" id="phaseIndicator">Phase: Waiting</div>
+    </div>
+
+    <div class="dashboard">
+      <!-- Heart Rate Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="card-icon heart">❤️</div>
+            Heart Rate Agent
+          </div>
+          <span class="status-badge normal" id="heartStatus">NORMAL</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Current BPM</span>
+          <span class="metric-value" id="heartBpm">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Variability</span>
+          <span class="metric-value" id="heartVariability">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Anomalies</span>
+          <span class="metric-value" id="heartAnomalies">0</span>
+        </div>
+      </div>
+
+      <!-- Sleep Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="card-icon sleep">😴</div>
+            Sleep Agent
+          </div>
+          <span class="status-badge normal" id="sleepStatus">NORMAL</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Total Hours</span>
+          <span class="metric-value" id="sleepHours">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Deep Sleep</span>
+          <span class="metric-value" id="sleepDeep">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Interruptions</span>
+          <span class="metric-value" id="sleepInterruptions">--</span>
+        </div>
+      </div>
+
+      <!-- Nutrition Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="card-icon nutrition">🍎</div>
+            Nutrition Agent
+          </div>
+          <span class="status-badge normal" id="nutritionStatus">NORMAL</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Calories</span>
+          <span class="metric-value" id="nutritionCalories">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Sugar (g)</span>
+          <span class="metric-value" id="nutritionSugar">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Protein (g)</span>
+          <span class="metric-value" id="nutritionProtein">--</span>
+        </div>
+      </div>
+
+      <!-- Risk Level Card -->
+      <div class="card risk-card">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="card-icon coordinator">🎯</div>
+            Global Health Risk Assessment
+          </div>
+        </div>
+        <div class="risk-level">
+          <div class="risk-gauge low" id="riskGauge">
+            <span id="riskLevelText">LOW</span>
+          </div>
+          <div class="risk-info">
+            <h3 id="riskTitle">All Systems Normal</h3>
+            <p id="riskDescription">Patient health metrics are within acceptable ranges.</p>
+            <div class="risk-factors" id="riskFactors"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerts Section -->
+      <div class="card alerts-section">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="card-icon doctor">👨‍⚕️</div>
+            Doctor Alerts
+          </div>
+          <span id="alertCount">0 alerts</span>
+        </div>
+        <div class="alerts-list" id="alertsList">
+          <p style="color: var(--text-muted); text-align: center; padding: 24px;">No alerts yet</p>
+        </div>
+      </div>
+
+      <!-- Event Log -->
+      <div class="card event-log">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="card-icon" style="background: rgba(100, 116, 139, 0.15);">📋</div>
+            Event Log
+          </div>
+          <span id="eventCount">0 events</span>
+        </div>
+        <div class="log-entries" id="logEntries">
+          <p style="color: var(--text-muted); text-align: center;">Waiting for events...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // WebSocket URL configuration
+    // Set this via Netlify environment variable WS_SERVER_URL or update directly
+    const WS_SERVER_URL = window.WS_SERVER_URL || 
+                          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+                            ? `ws://${window.location.host}`
+                            : `wss://${window.location.hostname}`);
+
+    let ws;
+    let eventCount = 0;
+    let alertCount = 0;
+    let heartAnomalies = 0;
+    let startTime = Date.now();
+
+    function connect() {
+      ws = new WebSocket(WS_SERVER_URL);
+
+      ws.onopen = () => {
+        document.getElementById('connectionDot').classList.add('connected');
+        document.getElementById('connectionStatus').textContent = 'Connected';
+      };
+
+      ws.onclose = () => {
+        document.getElementById('connectionDot').classList.remove('connected');
+        document.getElementById('connectionStatus').textContent = 'Disconnected';
+        setTimeout(connect, 2000);
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        handleMessage(data);
+      };
+    }
+
+    function handleMessage(data) {
+      if (data.type === 'event') {
+        handleEvent(data);
+      } else if (data.type === 'phase') {
+        document.getElementById('phaseIndicator').textContent = `Phase ${data.phase}: ${data.name}`;
+      } else if (data.type === 'status') {
+        if (data.phase === 'starting') {
+          startTime = Date.now();
+          resetUI();
+        }
+      }
+    }
+
+    function handleEvent(data) {
+      eventCount++;
+      document.getElementById('eventCount').textContent = `${eventCount} events`;
+      
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
+      addLogEntry(elapsed, data.eventKind, data.payload);
+
+      switch (data.eventKind) {
+        case 'HEART_RATE_SAMPLE':
+          document.getElementById('heartBpm').textContent = data.payload.bpm;
+          document.getElementById('heartVariability').textContent = data.payload.variability ? `${data.payload.variability}ms` : '--';
+          break;
+
+        case 'HEART_RATE_STATUS':
+          updateStatusBadge('heartStatus', data.payload.classification);
+          break;
+
+        case 'HEART_RATE_ANOMALY':
+          heartAnomalies++;
+          document.getElementById('heartAnomalies').textContent = heartAnomalies;
+          document.getElementById('heartAnomalies').classList.add('warning');
+          break;
+
+        case 'SLEEP_SUMMARY':
+          document.getElementById('sleepHours').textContent = `${data.payload.totalHours}h`;
+          document.getElementById('sleepDeep').textContent = `${data.payload.deepSleepHours}h`;
+          document.getElementById('sleepInterruptions').textContent = data.payload.interruptions;
+          break;
+
+        case 'SLEEP_STATUS':
+          updateStatusBadge('sleepStatus', data.payload.classification);
+          break;
+
+        case 'NUTRITION_LOG':
+          document.getElementById('nutritionCalories').textContent = data.payload.totalCalories;
+          document.getElementById('nutritionSugar').textContent = data.payload.sugarGrams;
+          document.getElementById('nutritionProtein').textContent = data.payload.proteinGrams;
+          break;
+
+        case 'NUTRITION_STATUS':
+          updateStatusBadge('nutritionStatus', data.payload.classification);
+          break;
+
+        case 'COORDINATOR_DECISION':
+        case 'HEALTH_RISK':
+          updateRiskLevel(data.payload);
+          break;
+
+        case 'DOCTOR_ALERT':
+          addAlert(data.payload);
+          break;
+      }
+    }
+
+    function updateStatusBadge(elementId, classification) {
+      const el = document.getElementById(elementId);
+      el.textContent = classification;
+      el.className = 'status-badge ' + classification.toLowerCase();
+    }
+
+    function updateRiskLevel(payload) {
+      const gauge = document.getElementById('riskGauge');
+      const levelText = document.getElementById('riskLevelText');
+      const title = document.getElementById('riskTitle');
+      const desc = document.getElementById('riskDescription');
+      const factors = document.getElementById('riskFactors');
+
+      gauge.className = 'risk-gauge ' + payload.riskLevel.toLowerCase();
+      levelText.textContent = payload.riskLevel;
+
+      const titles = {
+        'LOW': 'All Systems Normal',
+        'MODERATE': 'Attention Required',
+        'HIGH': 'Health Concerns Detected',
+        'CRITICAL': 'CRITICAL ALERT'
+      };
+
+      title.textContent = titles[payload.riskLevel] || payload.riskLevel;
+      desc.textContent = `Urgency: ${payload.urgency}`;
+
+      factors.innerHTML = '';
+      if (payload.contributingFactors) {
+        payload.contributingFactors.forEach(factor => {
+          const tag = document.createElement('span');
+          tag.className = 'risk-factor';
+          tag.textContent = factor;
+          factors.appendChild(tag);
+        });
+      }
+    }
+
+    function addAlert(payload) {
+      alertCount++;
+      document.getElementById('alertCount').textContent = `${alertCount} alerts`;
+
+      const list = document.getElementById('alertsList');
+      if (alertCount === 1) {
+        list.innerHTML = '';
+      }
+
+      const alertClass = payload.alertType === 'ESCALATE_EMERGENCY' ? 'emergency' :
+                        payload.alertType === 'CONTACT_PATIENT' ? 'contact' : 'warning';
+      
+      const icon = payload.alertType === 'ESCALATE_EMERGENCY' ? '🚨' :
+                   payload.alertType === 'CONTACT_PATIENT' ? '📞' : '⚠️';
+
+      const item = document.createElement('div');
+      item.className = `alert-item ${alertClass}`;
+      item.innerHTML = `
+        <div class="alert-icon">${icon}</div>
+        <div class="alert-content">
+          <div class="alert-title">${payload.alertType.replace('_', ' ')}</div>
+          <div class="alert-message">${payload.message}</div>
+          <div class="alert-action">Action: ${payload.recommendedAction}</div>
+        </div>
+        <div class="alert-time">${new Date().toLocaleTimeString()}</div>
+      `;
+      
+      list.insertBefore(item, list.firstChild);
+    }
+
+    function addLogEntry(time, eventKind, payload) {
+      const entries = document.getElementById('logEntries');
+      if (eventCount === 1) {
+        entries.innerHTML = '';
+      }
+
+      const msgClass = eventKind.includes('ANOMALY') ? 'anomaly' :
+                       eventKind.includes('RISK') ? 'risk' :
+                       eventKind.includes('ALERT') ? 'alert' : '';
+
+      let message = eventKind;
+      if (payload) {
+        if (payload.bpm) message += ` - ${payload.bpm} BPM`;
+        else if (payload.classification) message += ` - ${payload.classification}`;
+        else if (payload.riskLevel) message += ` - ${payload.riskLevel}`;
+        else if (payload.alertType) message += ` - ${payload.alertType}`;
+      }
+
+      const entry = document.createElement('div');
+      entry.className = 'log-entry';
+      entry.innerHTML = `
+        <span class="log-time">t=${time}s</span>
+        <span class="log-agent">${payload?.agentId || 'SYSTEM'}</span>
+        <span class="log-message ${msgClass}">${message}</span>
+      `;
+
+      entries.insertBefore(entry, entries.firstChild);
+
+      // Keep only last 100 entries
+      while (entries.children.length > 100) {
+        entries.removeChild(entries.lastChild);
+      }
+    }
+
+    function resetUI() {
+      eventCount = 0;
+      alertCount = 0;
+      heartAnomalies = 0;
+      
+      document.getElementById('eventCount').textContent = '0 events';
+      document.getElementById('alertCount').textContent = '0 alerts';
+      document.getElementById('heartAnomalies').textContent = '0';
+      document.getElementById('heartAnomalies').classList.remove('warning');
+      
+      document.getElementById('alertsList').innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 24px;">No alerts yet</p>';
+      document.getElementById('logEntries').innerHTML = '<p style="color: var(--text-muted); text-align: center;">Waiting for events...</p>';
+      
+      updateStatusBadge('heartStatus', 'NORMAL');
+      updateStatusBadge('sleepStatus', 'NORMAL');
+      updateStatusBadge('nutritionStatus', 'NORMAL');
+      
+      document.getElementById('riskGauge').className = 'risk-gauge low';
+      document.getElementById('riskLevelText').textContent = 'LOW';
+      document.getElementById('riskTitle').textContent = 'All Systems Normal';
+      document.getElementById('riskFactors').innerHTML = '';
+    }
+
+    function startSimulation() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: 'start' }));
+      }
+    }
+
+    function stopSimulation() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: 'stop' }));
+      }
+    }
+
+    // Connect on load
+    connect();
+  </script>
+</body>
+</html>
+

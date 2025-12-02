@@ -1,0 +1,26 @@
+# Netlify Configuration for MAS Health Monitor
+
+[build]
+  # Build command - copy public files to dist for deployment
+  command = "npm run build:netlify"
+  # Publish directory - where Netlify serves files from
+  publish = "netlify-dist"
+
+# Redirect rules - serve index.html for all routes (SPA behavior)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Headers for security and CORS
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-XSS-Protection = "1; mode=block"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Environment variables (set these in Netlify dashboard)
+# WS_SERVER_URL = "wss://your-websocket-server.com"
+

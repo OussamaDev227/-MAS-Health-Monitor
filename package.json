@@ -1,0 +1,38 @@
+{
+  "name": "mas-remote-health-monitoring",
+  "version": "1.0.0",
+  "description": "Multi-Agent System for Remote Health Monitoring using Decision-Tree Reasoning",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "build:netlify": "npm run build && npm run copy:public",
+    "copy:public": "node scripts/copy-public.js",
+    "update:ws": "node update-websocket-url.js",
+    "start": "node dist/index.js",
+    "start:ui": "node dist/server.js",
+    "dev": "ts-node src/index.ts",
+    "dev:ui": "ts-node src/server.ts",
+    "lint": "eslint src/**/*.ts"
+  },
+  "keywords": [
+    "multi-agent-system",
+    "health-monitoring",
+    "decision-tree",
+    "typescript"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/ws": "^8.5.10",
+    "@typescript-eslint/eslint-plugin": "^6.13.0",
+    "@typescript-eslint/parser": "^6.13.0",
+    "eslint": "^8.54.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.2"
+  },
+  "dependencies": {
+    "ws": "^8.14.2"
+  }
+}
+
